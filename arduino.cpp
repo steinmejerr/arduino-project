@@ -8,7 +8,7 @@
 ArduinoLEDMatrix matrix;
 int sensorPin = A0;
 
-// LED til "nat"
+// LED to "nat"
 const int ledPin = 6;
 
 // ---- WiFi ----
@@ -36,10 +36,9 @@ String lastLine1="", lastLine2="", lastLine3="", lastLine4="";
 
 // -----------------------------------------------------
 // LED MATRIX ANIMATIONS
-// Hver frame er 3x uint32_t (12x8 leds)
 // -----------------------------------------------------
 
-// 1) Wave (din gamle)
+// 1) Wave
 const uint32_t animWave[][3] = {
   {0b00000000000000000000000000000000,
    0b00011000000110000000000000000000,
@@ -63,7 +62,7 @@ const uint32_t animWave[][3] = {
 };
 const int ANIM_WAVE_LEN = sizeof(animWave) / sizeof(animWave[0]);
 
-// 2) Sol (pulserende cirkel)
+// 2) Sun
 const uint32_t animSun[][3] = {
   {0b00000000000000000000000000000000,
    0b00000000001110000000000000000000,
@@ -83,7 +82,7 @@ const uint32_t animSun[][3] = {
 };
 const int ANIM_SUN_LEN = sizeof(animSun) / sizeof(animSun[0]);
 
-// 3) Regn (striber der falder)
+// 3) Rain
 const uint32_t animRain[][3] = {
   {0b00000000000000000000000000000000,
    0b00100001000010000000000000000000,
@@ -103,7 +102,7 @@ const uint32_t animRain[][3] = {
 };
 const int ANIM_RAIN_LEN = sizeof(animRain) / sizeof(animRain[0]);
 
-// 4) Stjerner (nat, twinkle)
+// 4) Stars
 const uint32_t animStars[][3] = {
   {0b00000000000000000000000000000000,
    0b00010000001000000010000000000000,
@@ -121,7 +120,7 @@ const int ANIM_STARS_LEN = sizeof(animStars) / sizeof(animStars[0]);
 
 int animFrame = 0;
 unsigned long lastAnimUpdate = 0;
-int animSpeed = 150; // default, ændres efter type
+int animSpeed = 150; // default, changes after type
 
 
 // -----------------------------------------------------
@@ -256,7 +255,7 @@ void setup() {
   lcd.init();
   lcd.backlight();
 
-  pinMode(ledPin, OUTPUT);   // LED-pin som output
+  pinMode(ledPin, OUTPUT);   // LED-pin as output
 
   lcd.createChar(0, aeChar);
   lcd.createChar(1, oeChar);
@@ -304,14 +303,14 @@ void loop() {
   String clock   = formatClock(h, min);
   String weekday = getWeekdayUTF8(dow);
 
-  // Weather classification (samme som før)
+  // Weather classification
   String weather;
   if (period == "Nat") weather = "Zzz";
   else if (raw > 500)  weather = "Klart";
   else if (raw > 350)  weather = "Skyet";
   else                 weather = "Overskyet";
 
-  // *** LED tænd/sluk efter nat ***
+  // *** LED activate/deactivate after night ***
   if (period == "Nat" || raw < 50) {
     digitalWrite(ledPin, HIGH);   // tænd LED om natten
   } else {
@@ -319,7 +318,7 @@ void loop() {
   }
 
   // -------------------------------------------------
-  // Vælg ANIMATION efter vejr/tid
+  // Animation selection for weather/time
   // -------------------------------------------------
   const uint32_t (*frames)[3];
   int frameCount;
