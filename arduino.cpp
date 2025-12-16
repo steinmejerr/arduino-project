@@ -1,23 +1,16 @@
-#include "Arduino_LED_Matrix.h"
+// -----------------------------------------------------
+//  DANSK LCD MED UTF-8 (æ ø å) VIA CUSTOM CHARACTERS
+//  UDEN WIFI: bruger UNO R4's indbyggede RTC
+// -----------------------------------------------------
+
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
-#include <WiFiS3.h>
-#include <WiFiUdp.h>
-#include <NTPClient.h>
+#include "RTC.h"   // <-- UNO R4 RTC library
 
-ArduinoLEDMatrix matrix;
 int sensorPin = A0;
 
-// LED to "nat"
-const int ledPin = 6;
-
-// ---- WiFi ----
-const char* WIFI_SSID = "Lab-ZBC";
-const char* WIFI_PASS = "Prestige#PuzzledCASH48!";
-
-// ---- NTP ----
-WiFiUDP ntpUDP;
-NTPClient timeClient(ntpUDP, "pool.ntp.org", 0, 60000);
+// LED til "nat"
+const int ledPin = 6;   // <- DIN PIN TIL LED
 
 // ---- LCD 20x4 ----
 LiquidCrystal_I2C lcd(0x27, 20, 4);
@@ -33,96 +26,6 @@ byte AaChar[8] = {B00100,B01010,B11111,B10000,B11110,B10001,B11111,B00000};
 
 String lastLine1="", lastLine2="", lastLine3="", lastLine4="";
 
-
-// -----------------------------------------------------
-// LED MATRIX ANIMATIONS
-// -----------------------------------------------------
-
-// 1) Wave
-const uint32_t animWave[][3] = {
-  {0b00000000000000000000000000000000,
-   0b00011000000110000000000000000000,
-   0b00000000000000000000000000000000},
-
-  {0b00000000000000000000000000000000,
-   0b00111100001111000000000000000000,
-   0b00000000000000000000000000000000},
-
-  {0b00000000000000000000000000000000,
-   0b01111110011111100000000000000000,
-   0b00000000000000000000000000000000},
-
-  {0b00000000000000000000000000000000,
-   0b00111100001111000000000000000000,
-   0b00000000000000000000000000000000},
-
-  {0b00000000000000000000000000000000,
-   0b00011000000110000000000000000000,
-   0b00000000000000000000000000000000}
-};
-const int ANIM_WAVE_LEN = sizeof(animWave) / sizeof(animWave[0]);
-
-// 2) Sun
-const uint32_t animSun[][3] = {
-  {0b00000000000000000000000000000000,
-   0b00000000001110000000000000000000,
-   0b00000000000000000000000000000000},
-
-  {0b00000000000000000000000000000000,
-   0b00001000011111000000000000000000,
-   0b00000000000000000000000000000000},
-
-  {0b00000000000000000000000000000000,
-   0b00011100111111100000000000000000,
-   0b00000000000000000000000000000000},
-
-  {0b00000000000000000000000000000000,
-   0b00001000011111000000000000000000,
-   0b00000000000000000000000000000000}
-};
-const int ANIM_SUN_LEN = sizeof(animSun) / sizeof(animSun[0]);
-
-// 3) Rain
-const uint32_t animRain[][3] = {
-  {0b00000000000000000000000000000000,
-   0b00100001000010000000000000000000,
-   0b00000100000001000000000000000000},
-
-  {0b00000000000000000000000000000000,
-   0b00010000010000100000000000000000,
-   0b00000010000000100000000000000000},
-
-  {0b00000000000000000000000000000000,
-   0b00001000001000010000000000000000,
-   0b00000001000000010000000000000000},
-
-  {0b00000000000000000000000000000000,
-   0b00000100000100001000000000000000,
-   0b00000000100000001000000000000000}
-};
-const int ANIM_RAIN_LEN = sizeof(animRain) / sizeof(animRain[0]);
-
-// 4) Stars
-const uint32_t animStars[][3] = {
-  {0b00000000000000000000000000000000,
-   0b00010000001000000010000000000000,
-   0b00000000000100000000000000000000},
-
-  {0b00000000000000000000000000000000,
-   0b00000000001000000000000000000000,
-   0b00001000000000000001000000000000},
-
-  {0b00000000000000000000000000000000,
-   0b00010000000000000010000000000000,
-   0b00000000000100000000000000000000}
-};
-const int ANIM_STARS_LEN = sizeof(animStars) / sizeof(animStars[0]);
-
-int animFrame = 0;
-unsigned long lastAnimUpdate = 0;
-int animSpeed = 150; // default, changes after type
-
-
 // -----------------------------------------------------
 // Time helpers
 // -----------------------------------------------------
@@ -130,6 +33,32 @@ bool isLeapYear(int y) {
   if (y % 4 != 0) return false;
   if (y % 100 != 0) return true;
   return (y % 400 == 0);
+}
+
+unsigned long dateTimeToEpoch(int y, int m, int d, int h, int mi, int s) {
+  unsigned long days = 0;
+
+  for (int year = 1970; year < y; year++) {
+    days += isLeapYear(year) ? 366UL : 365UL;
+  }
+
+  int ml[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
+  if (isLeapYear(y)) ml[1] = 29;
+
+  for (int month = 1; month < m; month++) {
+    days += (unsigned long)ml[month - 1];
+  }
+
+  days += (unsigned long)(d - 1);
+
+  return (((days * 24UL + (unsigned long)h) * 60UL + (unsigned long)mi) * 60UL + (unsigned long)s);
+}
+
+// 0=Sunday..6=Saturday
+int dayOfWeekFromDate(int y, int m, int d) {
+  static int t[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
+  y -= (m < 3);
+  return (y + y/4 - y/100 + y/400 + t[m-1] + d) % 7;
 }
 
 void epochToDateTime(unsigned long t,
@@ -142,8 +71,7 @@ void epochToDateTime(unsigned long t,
   hour   = t % 24; t /= 24;
 
   unsigned long days = t;
-
-  dow = (days + 4) % 7;
+  dow = (days + 4) % 7; // 1970-01-01 was Thursday (4)
 
   year = 1970;
   while (true) {
@@ -164,6 +92,7 @@ void epochToDateTime(unsigned long t,
   day = days + 1;
 }
 
+// EU sommertid beregnet ud fra UTC (som din gamle)
 bool isSummerTimeEU(int y, int m, int d, int h, int dow) {
   if (m < 3 || m > 10) return false;
   if (m > 3 && m < 10) return true;
@@ -184,6 +113,91 @@ bool isSummerTimeEU(int y, int m, int d, int h, int dow) {
   return false;
 }
 
+// Mapping til RTC enums
+Month intToMonth(int m) {
+  switch (m) {
+    case 1: return Month::JANUARY;
+    case 2: return Month::FEBRUARY;
+    case 3: return Month::MARCH;
+    case 4: return Month::APRIL;
+    case 5: return Month::MAY;
+    case 6: return Month::JUNE;
+    case 7: return Month::JULY;
+    case 8: return Month::AUGUST;
+    case 9: return Month::SEPTEMBER;
+    case 10: return Month::OCTOBER;
+    case 11: return Month::NOVEMBER;
+    default: return Month::DECEMBER;
+  }
+}
+
+DayOfWeek intToDayOfWeek(int dow) {
+  switch (dow) {
+    case 0: return DayOfWeek::SUNDAY;
+    case 1: return DayOfWeek::MONDAY;
+    case 2: return DayOfWeek::TUESDAY;
+    case 3: return DayOfWeek::WEDNESDAY;
+    case 4: return DayOfWeek::THURSDAY;
+    case 5: return DayOfWeek::FRIDAY;
+    default: return DayOfWeek::SATURDAY;
+  }
+}
+
+// Parse __DATE__ ("Dec 15 2025")
+int monthFromDateStr(const char* s) {
+  if (!strncmp(s, "Jan", 3)) return 1;
+  if (!strncmp(s, "Feb", 3)) return 2;
+  if (!strncmp(s, "Mar", 3)) return 3;
+  if (!strncmp(s, "Apr", 3)) return 4;
+  if (!strncmp(s, "May", 3)) return 5;
+  if (!strncmp(s, "Jun", 3)) return 6;
+  if (!strncmp(s, "Jul", 3)) return 7;
+  if (!strncmp(s, "Aug", 3)) return 8;
+  if (!strncmp(s, "Sep", 3)) return 9;
+  if (!strncmp(s, "Oct", 3)) return 10;
+  if (!strncmp(s, "Nov", 3)) return 11;
+  return 12; // Dec
+}
+
+// Sæt RTC én gang ud fra compile-tid (antaget Europe/Copenhagen)
+void setRTCFromCompileTime_DK() {
+  const char* ds = __DATE__;
+  const char* ts = __TIME__;
+
+  int m = monthFromDateStr(ds);
+  int d = atoi(ds + 4);
+  int y = atoi(ds + 7);
+
+  int hh = atoi(ts);
+  int mm = atoi(ts + 3);
+  int ss = atoi(ts + 6);
+
+  // Compile-tiden er lokal DK-tid. Vi laver den om til UTC (CET/CEST).
+  unsigned long epochLocal = dateTimeToEpoch(y, m, d, hh, mm, ss);
+
+  // Gæt først CET (minus 1 time), og brug det til at finde ud af om DST er aktiv i UTC
+  unsigned long epochGuessUTC = epochLocal - 3600UL;
+
+  int yU,mU,dU,hU,minU,sU,dowU;
+  epochToDateTime(epochGuessUTC, yU, mU, dU, hU, minU, sU, dowU);
+
+  bool summer = isSummerTimeEU(yU, mU, dU, hU, dowU);
+  unsigned long epochUTC = epochLocal - (summer ? 7200UL : 3600UL);
+
+  int ySet,mSet,dSet,hSet,miSet,sSet,dowSet;
+  epochToDateTime(epochUTC, ySet, mSet, dSet, hSet, miSet, sSet, dowSet);
+
+  RTCTime startTime(
+    dSet,
+    intToMonth(mSet),
+    ySet,
+    hSet, miSet, sSet,
+    intToDayOfWeek(dowSet),
+    SaveLight::SAVING_TIME_INACTIVE
+  );
+
+  RTC.setTime(startTime);
+}
 
 // -----------------------------------------------------
 // Danish text
@@ -210,13 +224,11 @@ String getWeekdayUTF8(int d) {
   return "";
 }
 
-
 // -----------------------------------------------------
 // UTF-8 → LCD converter
 // -----------------------------------------------------
 void lcdPrintUTF8(String s) {
-  for (int i = 0; i < s.length(); i++) {
-
+  for (int i = 0; i < (int)s.length(); i++) {
     if (s.substring(i).startsWith("æ")) { lcd.write(byte(0)); i++; continue; }
     if (s.substring(i).startsWith("ø")) { lcd.write(byte(1)); i++; continue; }
     if (s.substring(i).startsWith("å")) { lcd.write(byte(2)); i++; continue; }
@@ -228,7 +240,6 @@ void lcdPrintUTF8(String s) {
     lcd.print(s[i]);
   }
 }
-
 
 // -----------------------------------------------------
 // Format helpers
@@ -245,17 +256,15 @@ String formatDate(int d, int m, int y) {
   return String(buf);
 }
 
-
 // -----------------------------------------------------
 // SETUP
 // -----------------------------------------------------
 void setup() {
   Serial.begin(9600);
-  matrix.begin();
   lcd.init();
   lcd.backlight();
 
-  pinMode(ledPin, OUTPUT);   // LED-pin as output
+  pinMode(ledPin, OUTPUT);
 
   lcd.createChar(0, aeChar);
   lcd.createChar(1, oeChar);
@@ -268,32 +277,39 @@ void setup() {
   lcd.setCursor(0, 0);
   lcdPrintUTF8("Starter...");
 
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
-  while (WiFi.status() != WL_CONNECTED) { delay(300); }
+  // --- RTC init ---
+  RTC.begin();
 
-  timeClient.begin();
-  timeClient.update();
+  // Hvis RTC ikke kører (fx første gang / uden VRTC-backup), så sæt den fra compile-tid:
+  if (!RTC.isRunning()) {
+    setRTCFromCompileTime_DK();
+  }
 }
-
 
 // -----------------------------------------------------
 // LOOP
 // -----------------------------------------------------
 void loop() {
-
   int raw = analogRead(sensorPin);
 
-  if (WiFi.status() == WL_CONNECTED)
-    timeClient.update();
+  // Hent UTC tid fra RTC
+  RTCTime rtcNow;
+  RTC.getTime(rtcNow);
 
-  unsigned long epochUTC = timeClient.getEpochTime();
+  int yU = rtcNow.getYear();
+  int mU = Month2int(rtcNow.getMonth());
+  int dU = rtcNow.getDayOfMonth();
+  int hU = rtcNow.getHour();
+  int minU = rtcNow.getMinutes();
+  int sU = rtcNow.getSeconds();
 
-  int yU,mU,dU,hU,minU,sU,dowU;
-  epochToDateTime(epochUTC, yU, mU, dU, hU, minU, sU, dowU);
+  int dowU = dayOfWeekFromDate(yU, mU, dU);
 
+  // DST ud fra UTC (som før)
   bool summer = isSummerTimeEU(yU, mU, dU, hU, dowU);
 
-  unsigned long epochLocal = epochUTC + 3600 + (summer ? 3600 : 0);
+  unsigned long epochUTC = dateTimeToEpoch(yU, mU, dU, hU, minU, sU);
+  unsigned long epochLocal = epochUTC + 3600UL + (summer ? 3600UL : 0UL);
 
   int y,m,d,h,min,s,dow;
   epochToDateTime(epochLocal, y, m, d, h, min, s, dow);
@@ -303,55 +319,16 @@ void loop() {
   String clock   = formatClock(h, min);
   String weekday = getWeekdayUTF8(dow);
 
-  // Weather classification
+  // Weather classification (samme som før)
   String weather;
   if (period == "Nat") weather = "Zzz";
   else if (raw > 500)  weather = "Klart";
   else if (raw > 350)  weather = "Skyet";
   else                 weather = "Overskyet";
 
-  // *** LED activate/deactivate after night ***
-  if (period == "Nat" || raw < 50) {
-    digitalWrite(ledPin, HIGH);   // tænd LED om natten
-  } else {
-    digitalWrite(ledPin, LOW);    // sluk resten af tiden
-  }
-
-  // -------------------------------------------------
-  // Animation selection for weather/time
-  // -------------------------------------------------
-  const uint32_t (*frames)[3];
-  int frameCount;
-
-  if (period == "Nat") {
-    frames = animStars;
-    frameCount = ANIM_STARS_LEN;
-    animSpeed = 250;
-  }
-  else if (weather == "Klart") {
-    frames = animSun;
-    frameCount = ANIM_SUN_LEN;
-    animSpeed = 140;
-  }
-  else if (weather == "Skyet" || weather == "Overskyet") {
-    frames = animRain;
-    frameCount = ANIM_RAIN_LEN;
-    animSpeed = 110;
-  }
-  else {
-    frames = animWave;
-    frameCount = ANIM_WAVE_LEN;
-    animSpeed = 150;
-  }
-
-  // --- LED ANIMATION (non-blocking) ---
-  unsigned long now = millis();
-  if (now - lastAnimUpdate > (unsigned long)animSpeed) {
-    lastAnimUpdate = now;
-    matrix.loadFrame(frames[animFrame]);
-    animFrame++;
-    if (animFrame >= frameCount) animFrame = 0;
-  }
+  // LED tænd/sluk efter nat
+  if (period == "Nat" || raw < 50) digitalWrite(ledPin, HIGH);
+  else digitalWrite(ledPin, LOW);
 
   // LCD lines
   String line1 = "Vejr: " + weather;
@@ -359,19 +336,14 @@ void loop() {
   String line3 = "Dato: " + date;
   String line4 = "Kl: " + clock;
 
-  if (line1 != lastLine1 || line2 != lastLine2 ||
-      line3 != lastLine3 || line4 != lastLine4)
-  {
+  if (line1 != lastLine1 || line2 != lastLine2 || line3 != lastLine3 || line4 != lastLine4) {
     lcd.clear();
     lcd.setCursor(0,0); lcdPrintUTF8(line1);
     lcd.setCursor(0,1); lcdPrintUTF8(line2);
     lcd.setCursor(0,2); lcdPrintUTF8(line3);
     lcd.setCursor(0,3); lcdPrintUTF8(line4);
 
-    lastLine1=line1;
-    lastLine2=line2;
-    lastLine3=line3;
-    lastLine4=line4;
+    lastLine1=line1; lastLine2=line2; lastLine3=line3; lastLine4=line4;
   }
 
   delay(50);
